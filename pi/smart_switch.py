@@ -32,8 +32,10 @@ POLL_SECONDS = float(os.getenv("POLL_SECONDS", "5"))
 CONFIRMATIONS = int(os.getenv("CONFIRMATIONS", "1"))
 # Free RPC plans limit how many blocks one eth_getLogs call may cover.
 MAX_BLOCK_RANGE = int(os.getenv("MAX_BLOCK_RANGE", "10"))
+EXPECTED_CHAIN_ID = int(os.getenv("EXPECTED_CHAIN_ID", "11155111"))
 # Set MOCK_GPIO=1 to run on a laptop without a real Pi.
 MOCK_GPIO = os.getenv("MOCK_GPIO", "0") == "1"
+EXIT_AFTER_EVENT = os.getenv("EXIT_AFTER_EVENT", "0") == "1"
 
 # Only the event is needed to listen, so the ABI is tiny.
 CONTRACT_ABI = [
@@ -74,8 +76,8 @@ def main() -> None:
     if not w3.is_connected():
         fail("Could not connect to the RPC URL. Check the URL and your internet.")
     chain_id = w3.eth.chain_id
-    if chain_id != 11155111:
-        print(f"[warn] Connected to chain id {chain_id}, expected Sepolia (11155111)")
+    if chain_id != EXPECTED_CHAIN_ID:
+        print(f"[warn] Connected to chain id {chain_id}, expected {EXPECTED_CHAIN_ID}")
 
     contract = w3.eth.contract(
         address=Web3.to_checksum_address(CONTRACT_ADDRESS), abi=CONTRACT_ABI
@@ -84,7 +86,7 @@ def main() -> None:
     # Start from the current block so old payments don't replay on startup.
     next_block = w3.eth.block_number - CONFIRMATIONS + 1
     print(f"[info] Listening for DeviceActivated on {contract.address}")
-    print(f"[info] Starting at block {next_block}, GPIO {GPIO_PIN}, {ON_SECONDS}s per payment")
+    print(f"[info] Starting at block {next_block}, GPIO {GPIO_PIN}")
 
     try:
         while True:
@@ -97,13 +99,16 @@ def main() -> None:
                     )
                     for log in logs:
                         user = log["args"]["user"]
+                        duration = int(log["args"]["duration"])
                         tx = Web3.to_hex(log["transactionHash"])
                         print(f"[event] Paid by {user} in block {log['blockNumber']} (tx {tx})")
-                        print(f"[gpio]  GPIO {GPIO_PIN} ON for {ON_SECONDS}s")
+                        print(f"[gpio]  GPIO {GPIO_PIN} ON for {duration}s")
                         switch.on()
-                        time.sleep(ON_SECONDS)
+                        time.sleep(duration)
                         switch.off()
                         print(f"[gpio]  GPIO {GPIO_PIN} OFF")
+                        if EXIT_AFTER_EVENT:
+                            return
                     next_block = to_block + 1
             except Exception as exc:  # network hiccups, rate limits, etc.
                 switch.off()

@@ -19,6 +19,7 @@ the event → **GPIO 17 turns on for 10 seconds** (an LED, buzzer or relay).
 | `pi/smart_switch.py` | The Raspberry Pi listener (web3.py + gpiozero) |
 | `pi/requirements.txt` | Python packages |
 | `pi/.env.example` | Settings template; copy it to `pi/.env` |
+| `demo/` | Local blockchain demo for Windows; no wallet or Pi needed |
 
 ## What you need
 
@@ -29,8 +30,29 @@ the event → **GPIO 17 turns on for 10 seconds** (an LED, buzzer or relay).
 - A free [Alchemy](https://www.alchemy.com) or [Infura](https://www.infura.io) account for a Sepolia RPC URL
 
 > Test ETH has no real value. Never send real ETH (mainnet) to this contract.
+> You can follow the Windows simulation steps below without owning a Raspberry Pi or wiring any hardware.
 
 ---
+
+## Quick demo on Windows (no wallet, RPC key, or Pi)
+
+This runs a temporary local Ethereum blockchain, compiles and deploys the project contract, sends a local test payment, and passes its event to the Python listener using mock GPIO pins. It needs no internet-based wallet, Sepolia ETH, or physical hardware. The test ETH exists only on the temporary local chain and has no value.
+
+Install [Node.js 20 or newer](https://nodejs.org/) and Python 3.11 with the Python launcher (`py`). Then open PowerShell in the repository folder and run:
+
+```powershell
+cd .\demo
+npm install
+npm run demo
+```
+
+The demo creates `pi\.venv` and installs the Python dependencies if needed. A successful run ends with:
+
+```text
+[demo] Success: contract event reached the Python listener and mock GPIO.
+```
+
+This is a full local integration test, but it does not broadcast to Sepolia or operate a real device. To use Sepolia, follow the steps below.
 
 ## Step 1: Get a wallet ready on Sepolia
 
@@ -68,6 +90,57 @@ Owner-only extras: `setPrice(wei)`, `setDuration(seconds)` and `withdraw()` to c
 
 Treat this URL like a password: anyone who has it can use up your free quota.
 
+## Listen to Sepolia from Windows (requires wallet setup and RPC)
+
+This optional mode listens to the real Sepolia contract using mock pins; **it does not control any physical hardware**. First complete the Sepolia wallet, contract deployment, and RPC setup in Steps 1–3 above.
+
+1. Install Python 3.11 or newer. In PowerShell, check that the Python launcher can find Python 3.11:
+
+   ```powershell
+   py -3.11 --version
+   ```
+
+2. From the repository folder, enter `pi/` and create a virtual environment:
+
+   ```powershell
+   Set-Location .\pi
+   py -3.11 -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   ```
+
+   If PowerShell says script execution is disabled, allow activation for this terminal only, then activate again:
+
+   ```powershell
+   Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+   .\.venv\Scripts\Activate.ps1
+   ```
+
+3. Install the packages and create your local configuration:
+
+   ```powershell
+   python -m pip install -r requirements.txt
+   Copy-Item .env.example .env
+   notepad .env
+   ```
+
+   In `.env`, set the Sepolia `RPC_URL` and deployed `CONTRACT_ADDRESS` from the earlier steps. Also set:
+
+   ```env
+   MOCK_GPIO=1
+   ```
+
+   Save the file. Do not share or commit `.env`; it contains your RPC provider key.
+
+4. Start the listener:
+
+   ```powershell
+   python .\smart_switch.py
+   ```
+
+   Keep this window open. In Remix, call `activate` on the deployed contract and set **Value** to `100000000000000 Wei`. After the transaction is mined, the PowerShell window should show `[event]`, `[gpio] ... ON`, and `[gpio] ... OFF` messages. Stop the listener with `Ctrl+C`.
+
+If `py -3.11 --version` fails, install Python 3.11 from [python.org](https://www.python.org/downloads/) and enable the Python launcher during setup. If no `[event]` appears, check that the transaction succeeded on Sepolia, the RPC URL and contract address are correct, and the listener was running before you sent the payment.
+
 ## Step 4: Wire the LED to the Pi
 
 Shut the Pi down before wiring.
@@ -93,7 +166,7 @@ sudo apt update && sudo apt install -y python3-venv python3-gpiozero
 ```
 
 Raspberry Pi OS Bookworm blocks system-wide `pip install`, so use a virtual environment.
-`--system-site-packages` lets it use the preinstalled `gpiozero` and its pin drivers (`lgpio`, needed on the Pi 5):
+`--system-site-packages` lets it use the system GPIO drivers (`lgpio`, needed on the Pi 5):
 
 ```bash
 python3 -m venv --system-site-packages venv
@@ -139,10 +212,6 @@ Now click **activate** in Remix again (with the 0.0001 ETH value). Within about 
 ```
 
 and the LED lights for 10 seconds. Stop the script with `Ctrl+C`.
-
-### Optional: try it on a laptop without a Pi
-
-Install `gpiozero` too (`pip install gpiozero web3 python-dotenv`), set `MOCK_GPIO=1` in `.env` and run the script. It uses gpiozero's fake pins and prints the same messages.
 
 ### Optional: start automatically at boot
 

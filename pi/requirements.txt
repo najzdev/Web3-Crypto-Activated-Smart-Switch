@@ -1,5 +1,3 @@
 web3>=7,<8
 python-dotenv>=1.0
-# gpiozero comes preinstalled on Raspberry Pi OS (python3-gpiozero).
-# Uncomment only if you are NOT using a --system-site-packages venv:
-# gpiozero>=2.0
+gpiozero>=2.0
